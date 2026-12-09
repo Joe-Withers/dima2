@@ -5,15 +5,17 @@ import { api, Worktree } from "../api";
 import NewWorktreeDialog from "../NewWorktreeDialog";
 import Page from "../Page";
 import { projectColor } from "../projectColor";
-import { timeAgo } from "../timeAgo";
+import { activityAge, timeAgo } from "../timeAgo";
 import { Archive, Eye, Home } from "../workspace/icons";
 import { useArchive } from "../useArchive";
 import { useAttentionCount, useWorktrees } from "../useWorktrees";
 
-const SECTIONS: { key: string; title: string; hint: string; match: (w: Worktree) => boolean }[] = [
+const newestFirst = (a: Worktree, b: Worktree) => b.last_activity - a.last_activity;
+
+const SECTIONS: { key: string; title: string; hint: string; match: (w: Worktree) => boolean; sort?: (a: Worktree, b: Worktree) => number }[] = [
   { key: "main", title: "Main", hint: "Each project's own checkout", match: (w) => w.main },
-  { key: "worktrees", title: "Worktrees", hint: "What you're working on", match: (w) => !w.main && !w.review },
-  { key: "reviewing", title: "Reviewing", hint: "Other people's branches", match: (w) => !w.main && w.review },
+  { key: "worktrees", title: "Worktrees", hint: "What you're working on", match: (w) => !w.main && !w.review, sort: newestFirst },
+  { key: "reviewing", title: "Reviewing", hint: "Other people's branches", match: (w) => !w.main && w.review, sort: newestFirst },
 ];
 
 const COLLAPSED_KEY = "dima2.worktreeSectionsCollapsed";
@@ -57,7 +59,7 @@ function Row({ w, archive, adopt }: RowProps) {
         {!w.unmanaged && <>{w.files} files{w.md_files > 0 && <span className="accent"> · {w.md_files} md</span>}</>}
       </td>
       <td className="mono muted">{!w.unmanaged && !w.main && <>↑{w.ahead} ↓{w.behind}</>}</td>
-      <td className="muted">{!w.unmanaged && timeAgo(w.last_activity)}</td>
+      <td className={w.unmanaged ? undefined : `age-${activityAge(w.last_activity)}`}>{!w.unmanaged && timeAgo(w.last_activity)}</td>
       <td style={{ textAlign: "right" }}>
         {w.unmanaged && (
           <button className="iconbtn plus" aria-label={`Track ${w.branch}`} title="Track in dima2" onClick={() => adopt({ project_id: w.project_id, branch: w.branch, path: w.path! })}>+</button>
@@ -133,7 +135,7 @@ export default function Worktrees() {
       </div>
       {visible.length === 0 && <div className="card"><p className="empty">No worktrees to show.</p></div>}
       {SECTIONS.map((section) => {
-        const rows = visible.filter(section.match);
+        const rows = visible.filter(section.match).sort(section.sort);
         if (rows.length === 0) return null;
         const needs = rows.filter((w) => !w.archived_at && (w.status === "needs_input" || w.done)).length;
         const isCollapsed = collapsed.has(section.key);

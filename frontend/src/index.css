@@ -246,3 +246,8 @@ a { color: #8dbbee; }
 .wt-head .badge { margin-left: 0; }
 .wt-head .wt-hint { margin-left: 8px; }
 .wt-head:hover h2 { color: #fff; }
+
+/* last activity age: green within 2 days, orange within 7, red beyond */
+.age-fresh { color: #7fd1a6; }
+.age-ageing { color: var(--accent-hover); }
+.age-stale { color: #e8837a; }
