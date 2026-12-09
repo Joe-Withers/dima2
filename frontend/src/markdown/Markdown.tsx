@@ -4,6 +4,7 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import rehypeBlockIds from "./blockIds";
+import { FrontMatter, splitFrontMatter } from "./frontMatter";
 import Mermaid from "./Mermaid";
 
 type Props = {
@@ -27,16 +28,20 @@ const COMPONENTS: Components = {
   },
 };
 
-/** Rendered markdown. Embedded HTML is allowed but sanitized; mermaid blocks become diagrams. */
+/** Rendered markdown. Embedded HTML is allowed but sanitized; mermaid blocks become diagrams; front matter becomes a table. */
 export default function Markdown({ source, resolveImage }: Props) {
+  const { fields, body } = splitFrontMatter(source);
   return (
-    <ReactMarkdown
-      remarkPlugins={REMARK}
-      rehypePlugins={REHYPE}
-      urlTransform={(url, key) => (key === "src" && resolveImage ? resolveImage(url) : defaultUrlTransform(url))}
-      components={COMPONENTS}
-    >
-      {source}
-    </ReactMarkdown>
+    <>
+      <FrontMatter fields={fields} />
+      <ReactMarkdown
+        remarkPlugins={REMARK}
+        rehypePlugins={REHYPE}
+        urlTransform={(url, key) => (key === "src" && resolveImage ? resolveImage(url) : defaultUrlTransform(url))}
+        components={COMPONENTS}
+      >
+        {body}
+      </ReactMarkdown>
+    </>
   );
 }

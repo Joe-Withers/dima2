@@ -210,9 +210,10 @@ a { color: #8dbbee; }
 .view-file { flex: 999 1 560px; min-width: 0; background: #15181b; }
 .view-head { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid #22262b; flex-wrap: wrap; font-size: 13px; }
 .view-body { padding: 20px 28px 32px; display: flex; flex-direction: column; gap: 20px; }
-.fm { border-collapse: collapse; width: auto; align-self: flex-start; }
-.fm td { height: auto; padding: 6px 16px 6px 0; border: 0; font-size: 13px; vertical-align: top; white-space: normal; }
-.fm td:first-child { font-family: "IBM Plex Mono", monospace; color: var(--muted); white-space: nowrap; }
+/* front matter, shown above the markdown as a key/value table */
+.fm { border-collapse: collapse; width: auto; align-self: flex-start; margin-bottom: 16px; }
+.fm td { height: auto; padding: 6px 12px; border: 1px solid var(--border); font-size: 13px; vertical-align: top; white-space: normal; }
+.fm td:first-child { font-family: "IBM Plex Mono", monospace; color: var(--muted); white-space: nowrap; background: var(--bg-raised); }
 .flow { margin: 0; white-space: pre-wrap; color: #c9c6bf; }
 
 /* folder picker */

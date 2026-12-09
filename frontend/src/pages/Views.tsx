@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { api, ViewEntry } from "../api";
+import { FrontMatter } from "../markdown/frontMatter";
 import Markdown from "../markdown/Markdown";
 import Page from "../Page";
 
@@ -137,13 +138,7 @@ export default function Views() {
                   <p className="faint">{file.data.unreadable}</p>
                 ) : (
                   <>
-                    {Object.keys(file.data.frontmatter).length > 0 && (
-                      <table className="fm">
-                        <tbody>
-                          {Object.entries(file.data.frontmatter).map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
-                        </tbody>
-                      </table>
-                    )}
+                    <FrontMatter fields={Object.entries(file.data.frontmatter)} />
                     {isMarkdown ? <div className="doc plain"><Markdown source={file.data.body} /></div> : <pre className="mono flow">{file.data.body}</pre>}
                   </>
                 )}
