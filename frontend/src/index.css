@@ -200,6 +200,10 @@ a { color: #8dbbee; }
 .item { display: flex; align-items: center; width: 100%; min-height: 36px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: #c9c6bf; font: 13px "IBM Plex Mono", monospace; text-align: left; cursor: pointer; }
 .item:hover { background: #1c2024; color: var(--text); }
 .item.on { background: #24292f; color: #fff; }
+.grp-btn { width: 100%; border: 0; background: none; font-family: inherit; cursor: pointer; text-align: left; justify-content: flex-start; }
+.grp-btn:hover { color: var(--text); }
+.sub-grp { padding: 8px 12px 2px; font-size: 11px; color: var(--faint); }
+.views-nav .tree-dir, .views-nav .tree-row { border-radius: 6px; }
 .item-none { margin: 0; padding: 0 12px; }
 .view-file { flex: 999 1 560px; min-width: 0; background: #15181b; }
 .view-head { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid #22262b; flex-wrap: wrap; font-size: 13px; }

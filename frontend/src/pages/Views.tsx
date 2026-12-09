@@ -1,34 +1,95 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { api, ViewEntry } from "../api";
 import Markdown from "../markdown/Markdown";
 import Page from "../Page";
 
-const GROUPS: Record<string, string> = { Agents: ".claude/agents", Skills: ".claude/skills", Commands: ".claude/commands", Flows: ".thenn" };
+const GROUPS = ["Agents", "Skills", "Commands", "Flows"];
+const basename = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+/** "a/b/c.md" -> ["a", "a/b"] */
+const ancestors = (p: string) => p.split("/").slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join("/"));
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" });
+
+type Dir = { dirs: Map<string, Dir>; files: ViewEntry[] };
+
+function buildTree(entries: ViewEntry[]): Dir {
+  const root: Dir = { dirs: new Map(), files: [] };
+  for (const e of entries) {
+    let node = root;
+    for (const part of e.rel.split("/").slice(0, -1)) {
+      if (!node.dirs.has(part)) node.dirs.set(part, { dirs: new Map(), files: [] });
+      node = node.dirs.get(part)!;
+    }
+    node.files.push(e);
+  }
+  return root;
+}
+
+type TreeProps = { entries: ViewEntry[]; prefix: string; isOpen: (key: string) => boolean; toggle: (key: string) => void; isSelected: (e: ViewEntry) => boolean; select: (e: ViewEntry) => void };
+
+/** One group's files as a nested tree; folder keys are `prefix + relative dir`. */
+function Tree({ entries, prefix, isOpen, toggle, isSelected, select }: TreeProps) {
+  const tree = useMemo(() => buildTree(entries), [entries]);
+  function render(node: Dir, dirPath: string, depth: number): React.ReactNode[] {
+    const dirs = [...node.dirs.keys()].sort(byName).map((name) => {
+      const path = dirPath + name;
+      const key = prefix + path;
+      return (
+        <div key={key}>
+          <button className="tree-dir" style={{ paddingLeft: 12 + depth * 14 }} onClick={() => toggle(key)}>
+            <span className="chev">{isOpen(key) ? "⌄" : "›"}</span>
+            {name}
+          </button>
+          {isOpen(key) && render(node.dirs.get(name)!, path + "/", depth + 1)}
+        </div>
+      );
+    });
+    const files = [...node.files].sort((a, b) => byName(basename(a.rel), basename(b.rel))).map((e) => (
+      <button key={e.path} className={`tree-row${isSelected(e) ? " sel" : ""}`} style={{ paddingLeft: 12 + depth * 14 }} onClick={() => select(e)}>
+        <span className={`fname${e.rel.endsWith(".md") ? " md" : ""}`}>{basename(e.rel)}</span>
+      </button>
+    ));
+    return [...dirs, ...files];
+  }
+  return <>{render(tree, "", 0)}</>;
+}
 
 export default function Views() {
   const [params, setParams] = useSearchParams();
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
   const projectId = Number(params.get("project")) || projects.data?.[0]?.id;
   const selected = params.get("item");
-  const selectedScope = params.get("scope") ?? "project";
+  const selectedSource = params.get("source") ?? "project";
   const [search, setSearch] = useState("");
-  const select = (e: ViewEntry) => setParams({ ...(projectId ? { project: String(projectId) } : {}), item: e.path, scope: e.scope });
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const select = (e: ViewEntry) => setParams({ ...(projectId ? { project: String(projectId) } : {}), item: e.path, source: e.source });
 
   const entries = useQuery({ queryKey: ["views", projectId], queryFn: () => api.views(projectId!), enabled: !!projectId });
-  const file = useQuery({ queryKey: ["view", projectId, selected, selectedScope], queryFn: () => api.viewFile(projectId!, selected!, selectedScope), enabled: !!projectId && !!selected });
+  const file = useQuery({ queryKey: ["view", projectId, selected, selectedSource], queryFn: () => api.viewFile(projectId!, selected!, selectedSource), enabled: !!projectId && !!selected });
 
   const needle = search.trim().toLowerCase();
-  const matches = (e: ViewEntry) => !needle || e.name.toLowerCase().includes(needle) || e.path.toLowerCase().includes(needle);
-  const byGroup = (group: string) => (entries.data ?? []).filter((e: ViewEntry) => e.group === group && matches(e));
+  const visible = (entries.data ?? []).filter((e) => !needle || e.path.toLowerCase().includes(needle));
+  const sources = [...new Map(visible.map((e) => [e.source, e.label]))];
+  const isSelected = (e: ViewEntry) => e.path === selected && e.source === selectedSource;
+  const isOpen = (key: string) => !!needle || open.has(key); // searching shows every match
+  const toggle = (key: string) => setOpen((o) => { const n = new Set(o); n.has(key) ? n.delete(key) : n.add(key); return n; });
+
+  // Reveal the open file (e.g. from a link) by opening the folders above it.
+  const current = entries.data?.find((e) => e.path === selected && e.source === selectedSource);
+  useEffect(() => {
+    if (!current) return;
+    setOpen((o) => new Set([...o, `src:${current.source}`, ...ancestors(current.rel).map((a) => `${current.source}|${current.group}|${a}`)]));
+  }, [current?.source, current?.path]);
+  useEffect(() => { setOpen((o) => new Set([...o, "src:project", "src:global"])); }, []);
+
   const isMarkdown = selected?.endsWith(".md");
 
   return (
     <Page>
       <div className="row">
         <h1>Views</h1>
-        <span className="muted">What the project and your global setup define for agents. Read-only.</span>
+        <span className="muted">What the project, your global setup and installed plugins define for agents. Read-only.</span>
         <span className="grow" />
         <label className="muted" htmlFor="vp">Project</label>
         <select id="vp" className="ctl" value={projectId ?? ""} onChange={(e) => setParams({ project: e.target.value })}>
@@ -37,45 +98,52 @@ export default function Views() {
       </div>
       <div className="views">
         <nav className="card views-nav" aria-label="Definitions">
-          <input className="ctl views-search" type="search" placeholder="Search definitions" aria-label="Search definitions" value={search} onChange={(e) => setSearch(e.target.value)} />
-          {Object.entries(GROUPS).map(([group, directory]) => {
-            const items = byGroup(group);
-            if (needle && items.length === 0) return null;
-            return (
-              <div key={group}>
-                <div className="grp"><span>{group}</span><span className="mono">{directory}</span></div>
-                {items.length === 0 && <p className="faint small item-none">None found</p>}
-                {items.map((e) => (
-                  <button key={`${e.scope}:${e.path}`} className={`item${e.path === selected && e.scope === selectedScope ? " on" : ""}`} onClick={() => select(e)}>
-                    <span className="item-name">{e.name}</span>
-                    {e.scope === "global" && <span className="chip">Global</span>}
-                  </button>
-                ))}
-              </div>
-            );
-          })}
-          {needle && !(entries.data ?? []).some(matches) && <p className="faint small item-none">No matches</p>}
+          <input className="ctl views-search" type="search" placeholder="Search files" aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} />
+          {sources.map(([source, label]) => (
+            <div key={source}>
+              <button className="grp grp-btn" onClick={() => toggle(`src:${source}`)}>
+                <span><span className="chev">{isOpen(`src:${source}`) ? "⌄" : "›"}</span>{label}</span>
+              </button>
+              {isOpen(`src:${source}`) && GROUPS.map((group) => {
+                const items = visible.filter((e) => e.source === source && e.group === group);
+                if (items.length === 0) return null;
+                return (
+                  <div key={group}>
+                    <div className="sub-grp">{group}</div>
+                    <Tree entries={items} prefix={`${source}|${group}|`} isOpen={isOpen} toggle={toggle} isSelected={isSelected} select={select} />
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+          {entries.data && sources.length === 0 && <p className="faint small item-none">{needle ? "No matches" : "No agents, skills, commands or flows found"}</p>}
         </nav>
         <article className="card view-file">
           {file.data ? (
             <>
               <div className="view-head">
                 <span className="mono">{file.data.path}</span>
-                <span className="chip">{file.data.scope === "global" ? "Global · Read-only" : "Read-only"}</span>
+                <span className="chip">{entries.data?.find((e) => e.source === file.data.source)?.label ?? file.data.source} · Read-only</span>
               </div>
               <div className="view-body">
-                {Object.keys(file.data.frontmatter).length > 0 && (
-                  <table className="fm">
-                    <tbody>
-                      {Object.entries(file.data.frontmatter).map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
-                    </tbody>
-                  </table>
+                {file.data.unreadable ? (
+                  <p className="faint">{file.data.unreadable}</p>
+                ) : (
+                  <>
+                    {Object.keys(file.data.frontmatter).length > 0 && (
+                      <table className="fm">
+                        <tbody>
+                          {Object.entries(file.data.frontmatter).map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
+                        </tbody>
+                      </table>
+                    )}
+                    {isMarkdown ? <div className="doc plain"><Markdown source={file.data.body} /></div> : <pre className="mono flow">{file.data.body}</pre>}
+                  </>
                 )}
-                {isMarkdown ? <div className="doc plain"><Markdown source={file.data.body} /></div> : <pre className="mono flow">{file.data.body}</pre>}
               </div>
             </>
           ) : (
-            <p className="empty">Select a definition to view it.</p>
+            <p className="empty">Select a file to view it.</p>
           )}
         </article>
       </div>

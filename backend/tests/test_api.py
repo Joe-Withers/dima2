@@ -322,19 +322,48 @@ def test_unsent_comment_delete(client, worktree):
     assert client.get(f"/api/worktrees/{id}/comments", params={"path": "a.md"}).json() == []
 
 
-def test_views(client, repo):
+def test_views(client, repo, tmp_path):
     p = client.post("/api/projects", json={"name": "repo", "root_path": str(repo)}).json()
-    (repo / ".claude" / "agents").mkdir(parents=True)
-    (repo / ".claude" / "agents" / "rev.md").write_text("---\nname: rev\ntools: Read, Grep\n---\n# Body\n")
-    (repo / ".claude" / "skills" / "write").mkdir(parents=True)
+    (repo / ".claude" / "agents" / "build").mkdir(parents=True)
+    (repo / ".claude" / "agents" / "build" / "rev.md").write_text("---\nname: rev\ntools: Read, Grep\n---\n# Body\n")
+    (repo / ".claude" / "skills" / "write" / "assets").mkdir(parents=True)
     (repo / ".claude" / "skills" / "write" / "SKILL.md").write_text("no frontmatter")
+    (repo / ".claude" / "skills" / "write" / "assets" / "tpl.md").write_text("template")
+    (repo / ".claude" / "skills" / "write" / "logo.bin").write_bytes(b"\xff\xfe\x00")
     (repo / ".claude" / "commands").mkdir()
     (repo / ".claude" / "commands" / "gone.md").symlink_to(repo / "missing.md")
+
+    home = tmp_path / "home"
+    old, new = home / ".claude" / "plugins" / "cache" / "m" / "tk" / "1.0", home / ".claude" / "plugins" / "cache" / "m" / "tk" / "1.1"
+    for d, name in ((old, "old"), (new, "deploy")):
+        (d / "commands").mkdir(parents=True)
+        (d / "commands" / f"{name}.md").write_text("cmd")
+    (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"plugins": {
+        "tk@m": [
+            {"scope": "user", "installPath": str(old), "lastUpdated": "2026-01-01"},
+            {"scope": "user", "installPath": str(new), "lastUpdated": "2026-02-01"},
+        ],
+        "other@m": [{"scope": "project", "projectPath": "/elsewhere", "installPath": str(old)}],
+    }}))
+
     views = client.get(f"/api/projects/{p['id']}/views").json()
-    assert [(v["group"], v["name"]) for v in views] == [("Agents", "rev"), ("Skills", "write")]
-    f = client.get(f"/api/projects/{p['id']}/views/file", params={"path": views[0]["path"]}).json()
+    got = {(v["source"], v["group"], v["rel"]) for v in views}
+    assert got == {
+        ("project", "Agents", "build/rev.md"),
+        ("project", "Skills", "write/SKILL.md"),
+        ("project", "Skills", "write/assets/tpl.md"),
+        ("project", "Skills", "write/logo.bin"),
+        ("plugin:tk", "Commands", "deploy.md"),  # newest version only; the other project's plugin is left out
+    }
+    rev = next(v for v in views if v["rel"] == "build/rev.md")
+    f = client.get(f"/api/projects/{p['id']}/views/file", params={"path": rev["path"]}).json()
     assert f["frontmatter"] == {"name": "rev", "tools": "Read, Grep"} and f["body"] == "# Body\n"
+    plugin = next(v for v in views if v["source"] == "plugin:tk")
+    assert client.get(f"/api/projects/{p['id']}/views/file", params={"path": plugin["path"], "source": "plugin:tk"}).json()["body"] == "cmd"
+    binary = client.get(f"/api/projects/{p['id']}/views/file", params={"path": ".claude/skills/write/logo.bin"}).json()
+    assert binary["unreadable"]
     assert client.get(f"/api/projects/{p['id']}/views/file", params={"path": "a.txt"}).status_code == 404
+    assert client.get(f"/api/projects/{p['id']}/views/file", params={"path": "../x", "source": "global"}).status_code == 404
 
 
 def test_folder_listing(client, repo, tmp_path):

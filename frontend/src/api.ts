@@ -67,8 +67,9 @@ export type Directory = { path: string; parent: string | null; is_repo: boolean;
 
 export type Refs = { default: string; refs: string[]; local: string[]; remote: string[] };
 
-export type ViewEntry = { group: string; name: string; path: string; scope: "project" | "global" };
-export type ViewFile = { path: string; scope: string; frontmatter: Record<string, string>; body: string };
+/** A file under a source (project, global or a plugin); `path` is relative to the source, `rel` to its group folder. */
+export type ViewEntry = { source: string; label: string; group: string; path: string; rel: string };
+export type ViewFile = { path: string; source: string; frontmatter: Record<string, string>; body: string; unreadable?: string };
 
 /** A failed request; status lets callers react to specific refusals, like 409 for a worktree with uncommitted files. */
 export class ApiError extends Error {
@@ -99,7 +100,7 @@ export const api = {
   refs: (projectId: number) => request<Refs>("GET", `/api/projects/${projectId}/refs`),
   fetch: (projectId: number) => request<void>("POST", `/api/projects/${projectId}/fetch`),
   views: (projectId: number) => request<ViewEntry[]>("GET", `/api/projects/${projectId}/views`),
-  viewFile: (projectId: number, path: string, scope: string) => request<ViewFile>("GET", `/api/projects/${projectId}/views/file?${q({ path, scope })}`),
+  viewFile: (projectId: number, path: string, source: string) => request<ViewFile>("GET", `/api/projects/${projectId}/views/file?${q({ path, source })}`),
 
   worktrees: () => request<Worktree[]>("GET", "/api/worktrees"),
   worktree: (id: number) => request<WorktreeDetail>("GET", `/api/worktrees/${id}`),
