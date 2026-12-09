@@ -72,16 +72,18 @@ export default function Views() {
   const visible = (entries.data ?? []).filter((e) => !needle || e.path.toLowerCase().includes(needle));
   const sources = [...new Map(visible.map((e) => [e.source, e.label]))];
   const isSelected = (e: ViewEntry) => e.path === selected && e.source === selectedSource;
-  const isOpen = (key: string) => !!needle || open.has(key); // searching shows every match
+  // `open` holds the sources that are open (they start closed) and the groups and folders that are closed (they start open).
+  const isSource = (key: string) => key.startsWith("src:");
+  const isOpen = (key: string) => !!needle || (isSource(key) ? open.has(key) : !open.has(key)); // searching shows every match
   const toggle = (key: string) => setOpen((o) => { const n = new Set(o); n.has(key) ? n.delete(key) : n.add(key); return n; });
 
-  // Reveal the open file (e.g. from a link) by opening the folders above it.
+  // Reveal the open file (e.g. from a link): open its source and un-close the groups and folders above it.
   const current = entries.data?.find((e) => e.path === selected && e.source === selectedSource);
   useEffect(() => {
     if (!current) return;
-    setOpen((o) => new Set([...o, `src:${current.source}`, ...ancestors(current.rel).map((a) => `${current.source}|${current.group}|${a}`)]));
+    const closed = [`grp:${current.source}|${current.group}`, ...ancestors(current.rel).map((a) => `${current.source}|${current.group}|${a}`)];
+    setOpen((o) => new Set([...[...o].filter((k) => !closed.includes(k)), `src:${current.source}`]));
   }, [current?.source, current?.path]);
-  useEffect(() => { setOpen((o) => new Set([...o, "src:project", "src:global"])); }, []);
 
   const isMarkdown = selected?.endsWith(".md");
 
@@ -107,10 +109,15 @@ export default function Views() {
               {isOpen(`src:${source}`) && GROUPS.map((group) => {
                 const items = visible.filter((e) => e.source === source && e.group === group);
                 if (items.length === 0) return null;
+                const groupKey = `grp:${source}|${group}`;
                 return (
                   <div key={group}>
-                    <div className="sub-grp">{group}</div>
-                    <Tree entries={items} prefix={`${source}|${group}|`} isOpen={isOpen} toggle={toggle} isSelected={isSelected} select={select} />
+                    <button className="sub-grp" aria-expanded={isOpen(groupKey)} onClick={() => toggle(groupKey)}>
+                      <span className="chev">{isOpen(groupKey) ? "⌄" : "›"}</span>
+                      {group}
+                      <span className="faint">{items.length}</span>
+                    </button>
+                    {isOpen(groupKey) && <Tree entries={items} prefix={`${source}|${group}|`} isOpen={isOpen} toggle={toggle} isSelected={isSelected} select={select} />}
                   </div>
                 );
               })}

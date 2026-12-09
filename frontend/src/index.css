@@ -202,7 +202,9 @@ a { color: #8dbbee; }
 .item.on { background: #24292f; color: #fff; }
 .grp-btn { width: 100%; border: 0; background: none; font-family: inherit; cursor: pointer; text-align: left; justify-content: flex-start; }
 .grp-btn:hover { color: var(--text); }
-.sub-grp { padding: 8px 12px 2px; font-size: 11px; color: var(--faint); }
+.sub-grp { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 12px; border: 0; background: none; font: 12px "IBM Plex Sans", sans-serif; color: var(--muted); text-align: left; cursor: pointer; }
+.sub-grp:hover { color: var(--text); }
+.sub-grp .faint { margin-left: auto; font-size: 11px; }
 .views-nav .tree-dir, .views-nav .tree-row { border-radius: 6px; }
 .item-none { margin: 0; padding: 0 12px; }
 .view-file { flex: 999 1 560px; min-width: 0; background: #15181b; }
