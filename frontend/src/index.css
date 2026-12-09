@@ -238,3 +238,11 @@ a { color: #8dbbee; }
 .rail-path { padding: 0; border: 0; background: none; text-align: left; font-size: 12px; color: var(--muted); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-path:hover { color: var(--text); text-decoration: underline; }
 .rail-path.here { color: var(--accent); }
+
+/* worktrees sections */
+.wt-section { display: flex; flex-direction: column; gap: 8px; }
+.wt-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wt-head h2 { font-size: 15px; font-weight: 600; margin: 0; }
+.wt-head .badge { margin-left: 0; }
+.wt-head .wt-hint { margin-left: 8px; }
+.wt-head:hover h2 { color: #fff; }
