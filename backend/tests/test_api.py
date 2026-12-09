@@ -412,3 +412,33 @@ def test_agent_hooks_drive_status(client, worktree):
 def test_hook_command_is_inert_outside_dima2(tmp_path):
     result = subprocess.run(["bash", "-c", COMMAND], input="{}", capture_output=True, text=True, env={"PATH": os.environ["PATH"]})
     assert result.returncode == 0
+
+
+def test_grouping(client, repo):
+    project = client.post("/api/projects", json={"name": "repo", "root_path": str(repo)}).json()
+    ids = [
+        client.post("/api/worktrees", json={"project_id": project["id"], "branch": b, "base_ref": "main"}).json()["id"]
+        for b in ("a", "b", "c", "d")
+    ]
+    a, b, c, d = ids
+
+    def groups():
+        return {w["id"]: w["group_id"] for w in worktrees(client)}
+
+    assert client.post(f"/api/worktrees/{a}/group", json={"with_id": b}).status_code == 204
+    assert client.post(f"/api/worktrees/{c}/group", json={"with_id": d}).status_code == 204
+    g = groups()
+    assert g[a] == g[b] and g[c] == g[d] and g[a] != g[c]
+
+    client.post(f"/api/worktrees/{a}/group", json={"with_id": c})  # merges both groups
+    assert len(set(groups().values())) == 1
+
+    assert client.post(f"/api/worktrees/{a}/group", json={"with_id": a}).status_code == 400
+    main = next(w for w in client.get("/api/worktrees").json() if w["main"])
+    assert client.post(f"/api/worktrees/{a}/group", json={"with_id": main["id"]}).status_code == 400
+
+    assert client.delete(f"/api/worktrees/{a}/group").status_code == 204
+    assert groups()[a] is None and groups()[b] is not None
+    client.delete(f"/api/worktrees/{b}/group")
+    assert client.post(f"/api/worktrees/{c}/archive").status_code == 204
+    assert all(v is None for v in groups().values())  # d was left on its own

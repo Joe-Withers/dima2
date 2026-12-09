@@ -52,7 +52,16 @@ def mark_archived(conn: sqlite3.Connection, id: int) -> None:
     for s in conn.execute("SELECT id FROM sessions WHERE worktree_id = ?", (id,)):
         tmux.kill(s["id"])
     conn.execute("DELETE FROM sessions WHERE worktree_id = ?", (id,))
-    conn.execute("UPDATE worktrees SET archived_at = unixepoch() WHERE id = ?", (id,))
+    conn.execute("UPDATE worktrees SET archived_at = unixepoch(), group_id = NULL WHERE id = ?", (id,))
+    drop_lone_groups(conn)
+
+
+def drop_lone_groups(conn: sqlite3.Connection) -> None:
+    """A group left with one active worktree is no longer a group."""
+    conn.execute(
+        "UPDATE worktrees SET group_id = NULL WHERE group_id IN "
+        "(SELECT group_id FROM worktrees WHERE archived_at IS NULL AND group_id IS NOT NULL GROUP BY group_id HAVING COUNT(*) < 2)"
+    )
 
 
 def ensure_main_checkouts(conn: sqlite3.Connection) -> None:
@@ -70,6 +79,7 @@ def describe(r: sqlite3.Row) -> dict:
     """Fields shared by the list and the detail view; a main checkout shows the branch it has checked out now."""
     item = {k: r[k] for k in ("id", "project_id", "project", "branch", "base_ref", "created_at", "archived_at")}
     item["review"] = bool(r["review"])
+    item["group_id"] = r["group_id"]
     item["main"] = r["branch"] == MAIN
     if item["main"] and r["archived_at"] is None:
         item["branch"] = git.current_branch(r["path"])
@@ -133,7 +143,7 @@ def unmanaged(rows: list[sqlite3.Row]) -> list[dict]:
             found.append({
                 "id": 0, "project_id": p["id"], "project": p["name"], "branch": w["branch"], "path": w["path"],
                 "base_ref": "", "created_at": 0, "archived_at": None, "files": 0, "md_files": 0, "ahead": 0, "behind": 0,
-                "last_activity": 0, "sessions": 0, "status": "idle", "done": False, "review": False, "unmanaged": True,
+                "last_activity": 0, "sessions": 0, "status": "idle", "done": False, "review": False, "group_id": None, "unmanaged": True,
             })
     return found
 
@@ -235,6 +245,39 @@ def archive_worktree(id: int, force: bool = False):
         except git.GitError as e:
             raise HTTPException(400, str(e))
         mark_archived(conn, id)
+
+
+class GroupIn(BaseModel):
+    with_id: int
+
+
+def groupable(conn: sqlite3.Connection, id: int) -> sqlite3.Row:
+    w = active(load(conn, id))
+    if w["branch"] == MAIN:
+        raise HTTPException(400, "the main checkout can't be grouped")
+    return w
+
+
+@router.post("/worktrees/{id}/group", status_code=204)
+def group_worktree(id: int, body: GroupIn):
+    """Put two worktrees in the same group; if both are already grouped, their groups merge."""
+    with db.connect() as conn:
+        a, b = groupable(conn, id), groupable(conn, body.with_id)
+        if a["id"] == b["id"]:
+            raise HTTPException(400, "a worktree can't be grouped with itself")
+        group = b["group_id"] or a["group_id"] or conn.execute("SELECT COALESCE(MAX(group_id), 0) + 1 FROM worktrees").fetchone()[0]
+        for w in (a, b):
+            if w["group_id"] and w["group_id"] != group:
+                conn.execute("UPDATE worktrees SET group_id = ? WHERE group_id = ?", (group, w["group_id"]))
+        conn.execute("UPDATE worktrees SET group_id = ? WHERE id IN (?, ?)", (group, a["id"], b["id"]))
+
+
+@router.delete("/worktrees/{id}/group", status_code=204)
+def ungroup_worktree(id: int):
+    with db.connect() as conn:
+        load(conn, id)
+        conn.execute("UPDATE worktrees SET group_id = NULL WHERE id = ?", (id,))
+        drop_lone_groups(conn)
 
 
 def file_in_worktree(w: sqlite3.Row, file: str) -> Path:

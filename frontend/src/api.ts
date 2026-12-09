@@ -22,6 +22,8 @@ export type Worktree = {
   main: boolean;
   /** Checked out to review someone else's branch. */
   review: boolean;
+  /** Worktrees sharing one are parts of the same change, e.g. a backend and a frontend ticket. */
+  group_id: number | null;
   /** Exists in git but has no dima2 record yet; `path` is set only for these. */
   unmanaged?: boolean;
   path?: string;
@@ -107,6 +109,8 @@ export const api = {
   addWorktree: (w: { project_id: number; branch: string; base_ref: string; existing: boolean; review: boolean }) =>
     request<{ id: number }>("POST", "/api/worktrees", w),
   adoptWorktree: (body: { project_id: number; branch: string; path: string }) => request<{ id: number }>("POST", "/api/worktrees/adopt", body),
+  groupWorktree: (id: number, with_id: number) => request<void>("POST", `/api/worktrees/${id}/group`, { with_id }),
+  ungroupWorktree: (id: number) => request<void>("DELETE", `/api/worktrees/${id}/group`),
   setBase: (id: number, base_ref: string) => request<void>("PATCH", `/api/worktrees/${id}`, { base_ref }),
   archiveWorktree: (id: number, force = false) => request<void>("POST", `/api/worktrees/${id}/archive${force ? "?force=true" : ""}`),
   syncWorktree: (id: number) => request<{ notes: string[] }>("POST", `/api/worktrees/${id}/sync`),

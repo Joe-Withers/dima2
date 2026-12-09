@@ -249,6 +249,25 @@ a { color: #8dbbee; }
 .wt-head .wt-hint { margin-left: 8px; }
 .wt-head:hover h2 { color: #fff; }
 
+/* grouped worktrees: one tbody per group, outlined with inset shadows (collapsed table borders would lose to the cells') */
+.wt-page { display: contents; }
+tbody.wt-group td { --gc: #5d6570; box-shadow: var(--gt, 0 0 transparent), var(--gb, 0 0 transparent), var(--gl, 0 0 transparent), var(--gr, 0 0 transparent); }
+tbody.wt-group tr:first-child td { --gt: inset 0 1px 0 var(--gc); }
+tbody.wt-group tr:last-child td { --gb: inset 0 -1px 0 var(--gc); }
+tbody.wt-group td:first-child { --gl: inset 1px 0 0 var(--gc); }
+tbody.wt-group td:last-child { --gr: inset -1px 0 0 var(--gc); }
+.iconbtn.grouped { color: var(--text); }
+
+/* picking a worktree to group with: everything else is off until it's done */
+.linking :is(a, button, select, input, label):not(.link-live) { pointer-events: none; opacity: 0.35; }
+.link-bar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid #2f5a44; border-radius: 8px; background: #14211b; font-size: 13px; }
+.link-chip { display: inline-flex; vertical-align: -3px; color: #7fd1a6; }
+.iconbtn.link-target { color: #7fd1a6; box-shadow: 0 0 0 1px #7fd1a6, 0 0 12px rgba(127, 209, 166, 0.55); animation: link-glow 1.4s ease-in-out infinite; }
+.iconbtn.link-target:hover { background: #1d3328; color: #a6e8c4; }
+.iconbtn.link-source { color: var(--on-accent); background: #7fd1a6; }
+.iconbtn.link-source:hover { background: #a6e8c4; color: var(--on-accent); }
+@keyframes link-glow { 50% { box-shadow: 0 0 0 1px #7fd1a6, 0 0 4px rgba(127, 209, 166, 0.2); } }
+
 /* last activity age: green within 2 days, orange within 7, red beyond */
 .age-fresh { color: #7fd1a6; }
 .age-ageing { color: var(--accent-hover); }

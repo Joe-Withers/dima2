@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS worktrees (
     created_at INTEGER NOT NULL DEFAULT (unixepoch()),
     archived_at INTEGER,
     review INTEGER NOT NULL DEFAULT 0,  -- checked out to review someone else's branch
+    group_id INTEGER,  -- worktrees sharing one are parts of the same change, e.g. across repos
     UNIQUE (project_id, branch)  -- branch '' is the project's main checkout, whatever it has checked out
 
 );
@@ -65,6 +66,8 @@ def init() -> None:
             conn.execute("ALTER TABLE sessions ADD COLUMN agent_state TEXT")  # databases created before hooks existed
         if "review" not in {r["name"] for r in conn.execute("PRAGMA table_info(worktrees)")}:
             conn.execute("ALTER TABLE worktrees ADD COLUMN review INTEGER NOT NULL DEFAULT 0")
+        if "group_id" not in {r["name"] for r in conn.execute("PRAGMA table_info(worktrees)")}:
+            conn.execute("ALTER TABLE worktrees ADD COLUMN group_id INTEGER")
 
 
 def get(conn: sqlite3.Connection, table: str, id: int) -> sqlite3.Row:
