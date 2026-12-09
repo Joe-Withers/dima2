@@ -37,6 +37,10 @@ export default function Terminal({ sessionId }: { sessionId: number }) {
     // escape, which this addon writes to the browser clipboard. Apps like Claude Code copy the same way.
     term.loadAddon(new ClipboardAddon(undefined, clipboard));
     term.open(el);
+    // Keep right-clicks from tmux: its right-click menu copies a word or line as soon as the button is released
+    // over it, and it fights the browser's own menu (which keeps Paste). Caught on the way down, before xterm sees them.
+    const noRightClick = (e: MouseEvent) => e.button === 2 && e.stopPropagation();
+    for (const type of ["mousedown", "mouseup"]) el.addEventListener(type, noRightClick as EventListener, true);
     // The web font loads late; xterm measures cell width at open, so re-measure once it's in or columns drift.
     let disposed = false;
     document.fonts.load('13px "IBM Plex Mono"').then(() => {
@@ -109,6 +113,7 @@ export default function Terminal({ sessionId }: { sessionId: number }) {
       document.removeEventListener("visibilitychange", reconnectNow);
       window.removeEventListener("online", reconnectNow);
       observer.disconnect();
+      for (const type of ["mousedown", "mouseup"]) el.removeEventListener(type, noRightClick as EventListener, true);
       ws.close();
       term.dispose();
     };
