@@ -2,10 +2,10 @@ import sqlite3
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from .. import db, git, tmux
+from ..served import project_file
 
 router = APIRouter()
 
@@ -325,8 +325,13 @@ def get_content(id: int, path: str):
     full = file_in_worktree(w, path)
     if not full.is_file():
         raise HTTPException(404, f"{path} not found")
-    # Files change under agents: without this, browsers cache by Last-Modified and keep showing stale content.
-    return FileResponse(full, headers={"Cache-Control": "no-cache"})
+    return project_file(full)
+
+
+@router.get("/worktrees/{id}/page/{path:path}")
+def get_page(id: int, path: str):
+    """The same file with its path in the URL, so a previewed page's relative stylesheets, images and links resolve."""
+    return get_content(id, path)
 
 
 @router.post("/worktrees/{id}/sync")

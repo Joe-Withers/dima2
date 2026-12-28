@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { api, ViewEntry } from "../api";
+import { api, ViewEntry, viewPageUrl } from "../api";
 import { FrontMatter } from "../markdown/frontMatter";
 import Markdown from "../markdown/Markdown";
 import Page from "../Page";
+import { canPreview, isPage, Mode, ModeToggle, PageFrame } from "../preview";
 
 const GROUPS = ["Agents", "Skills", "Commands", "Flows"];
 const basename = (p: string) => p.slice(p.lastIndexOf("/") + 1);
@@ -86,7 +87,8 @@ export default function Views() {
     setOpen((o) => new Set([...[...o].filter((k) => !closed.includes(k)), `src:${current.source}`]));
   }, [current?.source, current?.path]);
 
-  const isMarkdown = selected?.endsWith(".md");
+  const [mode, setMode] = useState<Mode>("preview");
+  useEffect(() => setMode("preview"), [selected, selectedSource]); // each file opens rendered
 
   return (
     <Page>
@@ -132,14 +134,19 @@ export default function Views() {
               <div className="view-head">
                 <span className="mono">{file.data.path}</span>
                 <span className="chip">{entries.data?.find((e) => e.source === file.data.source)?.label ?? file.data.source} · Read-only</span>
+                {canPreview(file.data.path) && !file.data.unreadable && <ModeToggle modes={["preview", "raw"]} mode={mode} onMode={setMode} />}
               </div>
               <div className="view-body">
                 {file.data.unreadable ? (
                   <p className="faint">{file.data.unreadable}</p>
+                ) : mode === "raw" || !canPreview(file.data.path) ? (
+                  <pre className="mono flow">{file.data.raw}</pre>
+                ) : isPage(file.data.path) ? (
+                  <PageFrame key={file.data.raw} url={viewPageUrl(projectId!, file.data.source, file.data.path)} path={file.data.path} />
                 ) : (
                   <>
                     <FrontMatter fields={Object.entries(file.data.frontmatter)} />
-                    {isMarkdown ? <div className="doc plain"><Markdown source={file.data.body} /></div> : <pre className="mono flow">{file.data.body}</pre>}
+                    <div className="doc plain"><Markdown source={file.data.body} /></div>
                   </>
                 )}
               </div>

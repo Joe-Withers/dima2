@@ -192,6 +192,22 @@ def test_detail_diff_and_content(client, worktree):
     assert client.get(f"/api/worktrees/{id}/content", params={"path": "../../a.txt"}).status_code == 400
 
 
+def test_html_page_is_sandboxed(client, worktree):
+    """A previewed page's relative files resolve, and it can't act as the app: that would give it a shell."""
+    id, wt = worktree
+    (wt / "docs").mkdir()
+    (wt / "docs" / "a b.html").write_text("<h1>hi</h1>")
+    (wt / "docs" / "style.css").write_text("h1 {}")
+    page = client.get(f"/api/worktrees/{id}/page/docs/a%20b.html")
+    assert page.text == "<h1>hi</h1>" and page.headers["content-type"].startswith("text/html")
+    assert client.get(f"/api/worktrees/{id}/page/docs/style.css").headers["content-type"].startswith("text/css")
+    raw = client.get(f"/api/worktrees/{id}/content", params={"path": "docs/a b.html"})  # the page could navigate itself here
+    for response in (page, raw):
+        policy = response.headers["content-security-policy"]
+        assert "sandbox" in policy and "allow-same-origin" not in policy and "connect-src 'none'" in policy
+    assert client.get(f"/api/worktrees/{id}/page/..%2F..%2Fa.txt").status_code == 400
+
+
 def test_change_base(client, repo):
     project = client.post("/api/projects", json={"name": "repo", "root_path": str(repo)}).json()
     parent = client.post("/api/worktrees", json={"project_id": project["id"], "branch": "parent", "base_ref": "main"}).json()
@@ -403,6 +419,10 @@ def test_views(client, repo, tmp_path):
     rev = next(v for v in views if v["rel"] == "build/rev.md")
     f = client.get(f"/api/projects/{p['id']}/views/file", params={"path": rev["path"]}).json()
     assert f["frontmatter"] == {"name": "rev", "tools": "Read, Grep"} and f["body"] == "# Body\n"
+    assert f["raw"].startswith("---\nname: rev")
+    page = client.get(f"/api/projects/{p['id']}/views/page/project/{rev['path']}")
+    assert page.text == f["raw"] and "sandbox" in page.headers["content-security-policy"]
+    assert client.get(f"/api/projects/{p['id']}/views/page/project/a.txt").status_code == 404
     plugin = next(v for v in views if v["source"] == "plugin:tk")
     assert client.get(f"/api/projects/{p['id']}/views/file", params={"path": plugin["path"], "source": "plugin:tk"}).json()["body"] == "cmd"
     binary = client.get(f"/api/projects/{p['id']}/views/file", params={"path": ".claude/skills/write/logo.bin"}).json()

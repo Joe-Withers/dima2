@@ -248,6 +248,10 @@ a { color: #8dbbee; }
 .seg button { flex: 1; height: 24px; border: 0; border-radius: 4px; background: none; color: var(--muted); font: 500 12px "IBM Plex Sans", sans-serif; cursor: pointer; }
 .seg button:hover { color: var(--text); }
 .seg button.on { background: #24292f; color: #fff; }
+.modes { margin-left: auto; flex: none; }
+.modes button { padding: 0 10px; }
+.page-frame { flex: 1; min-width: 0; border: 0; background: #fff; }
+.view-body .page-frame { flex: none; height: 75vh; border-radius: 6px; }
 .rail-file { display: flex; flex-direction: column; gap: 8px; }
 .rail-path { padding: 0; border: 0; background: none; text-align: left; font-size: 12px; color: var(--muted); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-path:hover { color: var(--text); text-decoration: underline; }

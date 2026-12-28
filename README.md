@@ -34,6 +34,11 @@ is forwarded.
 State lives in `~/.dima2/dima2.db` (override with `DIMA2_DB`). Sessions are tmux sessions named `dima2-<id>`,
 so they survive restarts of the backend and the browser.
 
+## Viewing files
+
+Markdown, HTML and SVG files open rendered; the switch in the file's header shows the **Raw** source, or the **Diff** if the
+file was modified. HTML runs sandboxed: its scripts work, but can't make network requests or reach dima2.
+
 ## Dictation
 
 The microphone button in the session tab bar (or `Ctrl+Shift+Space`) records what you say. Pause to read it back and

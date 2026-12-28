@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { api, FileStatus } from "../api";
+import { ReactNode, useState } from "react";
+import { api, FileStatus, pageUrl } from "../api";
+import { isPage, PageFrame } from "../preview";
 import CommentRail from "./CommentRail";
 import MarkdownPreview from "./MarkdownPreview";
 import PanelHeader from "./PanelHeader";
@@ -14,9 +15,11 @@ type Props = {
   /** Active terminal tab: its id and display name. */
   target: { id: number; name: string } | null;
   onOpenFile: (path: string) => void;
+  /** Switches between preview, raw and diff. */
+  toggle: ReactNode;
 };
 
-export default function ReviewPane({ worktreeId, path, status, target, onOpenFile }: Props) {
+export default function ReviewPane({ worktreeId, path, status, target, onOpenFile, toggle }: Props) {
   const [unanchored, setUnanchored] = useState<Set<number>>(new Set());
   const source = useQuery({ queryKey: ["content", worktreeId, path], queryFn: () => api.content(worktreeId, path), refetchInterval: 3000 });
   const c = useComments(worktreeId, path, target);
@@ -24,10 +27,13 @@ export default function ReviewPane({ worktreeId, path, status, target, onOpenFil
   return (
     <div className="center">
       <PanelHeader path={path} status={status}>
-        <span className="chip">Preview</span>
+        {toggle}
       </PanelHeader>
       <div className="review">
-        {source.data !== undefined && (
+        {source.data === undefined ? null : isPage(path) ? (
+          // Keyed by content so the page reloads when the file changes.
+          <PageFrame key={source.data} url={pageUrl(worktreeId, path)} path={path} />
+        ) : (
           <MarkdownPreview
             worktreeId={worktreeId}
             path={path}
@@ -40,6 +46,7 @@ export default function ReviewPane({ worktreeId, path, status, target, onOpenFil
         <CommentRail
           comments={c.railComments}
           path={path}
+          emptyHint={isPage(path) ? "Switch to Raw to comment on this file." : undefined}
           scope={c.scope}
           onScope={c.setScope}
           showSent={c.showSent}

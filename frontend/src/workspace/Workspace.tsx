@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { canPreview, Mode, ModeToggle } from "../preview";
 import { projectColor } from "../projectColor";
 import { useArchive } from "../useArchive";
 import DictationPanel from "./DictationPanel";
@@ -21,12 +22,13 @@ export default function Workspace() {
   const [params, setParams] = useSearchParams();
   const selected = params.get("file");
   const showAll = params.get("tree") === "all";
-  // Both live in the URL, so a reload keeps the open file and the tree mode.
-  const setView = (next: { file?: string | null; all?: boolean }) =>
+  // These live in the URL, so a reload keeps the open file, how it is shown and the tree mode.
+  const setView = (next: { file?: string | null; all?: boolean; mode?: Mode }) =>
     setParams((p) => {
       const file = next.file === undefined ? p.get("file") : next.file;
       const all = next.all ?? p.get("tree") === "all";
-      return { ...(file ? { file } : {}), ...(all ? { tree: "all" } : {}) };
+      const mode = next.mode ?? (next.file === undefined ? p.get("mode") : null); // another file opens in its default mode
+      return { ...(file ? { file } : {}), ...(mode ? { mode } : {}), ...(all ? { tree: "all" } : {}) };
     });
   const openFile = (path: string) => setView({ file: path });
   const layout = useLayout();
@@ -92,6 +94,10 @@ export default function Workspace() {
 
   // Any file can be open, changed or not; an unchanged one has no status.
   const file = selected ? { path: selected, status: w.files.find((f) => f.path === selected)?.status } : null;
+  // Files that can be rendered open that way; the rest show their changes, or their text when there are none.
+  const modes: Mode[] = !file || !canPreview(file.path) || file.status === "D" ? [] : file.status === "M" ? ["preview", "raw", "diff"] : ["preview", "raw"];
+  const mode = modes.find((m) => m === params.get("mode")) ?? modes[0] ?? (file?.status ? "diff" : "raw");
+  const toggle = modes.length > 0 && <ModeToggle modes={modes} mode={mode} onMode={(m) => setView({ mode: m })} />;
   const mdCount = w.files.filter((f) => f.path.endsWith(".md")).length;
 
   function startDrag(e: React.PointerEvent) {
@@ -161,10 +167,10 @@ export default function Workspace() {
           </div>
           <FileTree files={w.files} all={showAll ? allFiles.data ?? [] : undefined} selected={selected} onSelect={openFile} />
           {file ? (
-            file.path.endsWith(".md") && file.status !== "D" ? (
-              <ReviewPane key={file.path} worktreeId={id} path={file.path} status={file.status} target={target} onOpenFile={openFile} />
+            mode === "preview" ? (
+              <ReviewPane key={file.path} worktreeId={id} path={file.path} status={file.status} target={target} onOpenFile={openFile} toggle={toggle} />
             ) : (
-              <DiffView key={file.path} worktreeId={id} path={file.path} status={file.status} target={target} onOpenFile={openFile} />
+              <DiffView key={`${file.path} ${mode}`} worktreeId={id} path={file.path} status={file.status} whole={mode === "raw"} toggle={toggle} target={target} onOpenFile={openFile} />
             )
           ) : (
             <div className="center">

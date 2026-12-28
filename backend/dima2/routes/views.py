@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 
 from .. import db
+from ..served import project_file
 
 router = APIRouter()
 
@@ -101,20 +102,30 @@ def list_views(id: int):
     return [e for source, (label, base, groups) in sources(project_root(id)).items() for e in scan_source(source, label, base, groups)]
 
 
-@router.get("/projects/{id}/views/file")
-def view_file(id: int, path: str, source: str = "project"):
+def listed_file(id: int, source: str, path: str) -> Path:
     found = sources(project_root(id)).get(source)
     if not found:
         raise HTTPException(404, "unknown source")
     label, base, groups = found
     if path not in {e["path"] for e in scan_source(source, label, base, groups)}:  # only files the scanner listed
         raise HTTPException(404, "not a known definition")
-    full = base / path
+    return base / path
+
+
+@router.get("/projects/{id}/views/page/{source}/{path:path}")
+def view_page(id: int, source: str, path: str):
+    """A listed file as is, with its path in the URL so an HTML page's relative links resolve."""
+    return project_file(listed_file(id, source, path))
+
+
+@router.get("/projects/{id}/views/file")
+def view_file(id: int, path: str, source: str = "project"):
+    full = listed_file(id, source, path)
     if full.stat().st_size > MAX_BYTES:
-        return {"path": path, "source": source, "frontmatter": {}, "body": "", "unreadable": "File is too large to preview"}
+        return {"path": path, "source": source, "frontmatter": {}, "body": "", "raw": "", "unreadable": "File is too large to preview"}
     try:
         text = full.read_text()
     except UnicodeDecodeError:
-        return {"path": path, "source": source, "frontmatter": {}, "body": "", "unreadable": "Binary file, no preview"}
+        return {"path": path, "source": source, "frontmatter": {}, "body": "", "raw": "", "unreadable": "Binary file, no preview"}
     frontmatter, body = parse_frontmatter(text) if path.endswith(".md") else ({}, text)
-    return {"path": path, "source": source, "frontmatter": frontmatter, "body": body}
+    return {"path": path, "source": source, "frontmatter": frontmatter, "body": body, "raw": text}

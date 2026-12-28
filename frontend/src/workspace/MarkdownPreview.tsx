@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Comment, contentUrl } from "../api";
 import Markdown from "../markdown/Markdown";
 import { findQuote, setHighlight } from "./highlights";
+import { isLineAnchor } from "./useComments";
 
 type Draft = { blockId: string; quote: string; top: number; left: number };
 
@@ -49,6 +50,7 @@ export default function MarkdownPreview({ worktreeId, path, source, comments, on
       const ranges = { unsent: [] as Range[], sent: [] as Range[] };
       const missing = new Set<number>();
       comments.forEach((c, i) => {
+        if (isLineAnchor(c.block_id)) return; // made in raw or diff mode, and marked there
         const block = root.querySelector(`[data-block-id="${c.block_id}"]`);
         if (!block) return void missing.add(c.id);
         const below = stacked.get(c.block_id) ?? 0;

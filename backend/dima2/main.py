@@ -37,6 +37,8 @@ class SPAFiles(StaticFiles):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         else:
             response.headers["Cache-Control"] = "no-cache"
+            # A previewed HTML file must not send its frame to another site, which would escape the file's own restrictions.
+            response.headers["Content-Security-Policy"] = "frame-src 'self'"
         return response
 
 

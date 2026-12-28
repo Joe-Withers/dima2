@@ -4,6 +4,9 @@ import { api, Comment } from "../api";
 
 export type Scope = "file" | "all";
 
+/** Comments made on source or a diff anchor to a line ("new:12", "old:7"), ones on rendered markdown to a block. */
+export const isLineAnchor = (blockId: string) => /^(new|old):/.test(blockId);
+
 const NONE: Comment[] = []; // stable identity: a fresh [] each render would retrigger the preview's layout effect forever
 const SCOPE_KEY = "dima2.commentScope";
 const SHOW_SENT_KEY = "dima2.showSentComments";

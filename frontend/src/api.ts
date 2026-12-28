@@ -70,7 +70,7 @@ export type Refs = { default: string; refs: string[]; local: string[]; remote: s
 
 /** A file under a source (project, global or a plugin); `path` is relative to the source, `rel` to its group folder. */
 export type ViewEntry = { source: string; label: string; group: string; path: string; rel: string };
-export type ViewFile = { path: string; source: string; frontmatter: Record<string, string>; body: string; unreadable?: string };
+export type ViewFile = { path: string; source: string; frontmatter: Record<string, string>; body: string; raw: string; unreadable?: string };
 
 /** A failed request; status lets callers react to specific refusals, like 409 for a worktree with uncommitted files. */
 export class ApiError extends Error {
@@ -93,6 +93,13 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 const q = (params: Record<string, string>) => new URLSearchParams(params).toString();
 
 export const contentUrl = (worktreeId: number, path: string) => `/api/worktrees/${worktreeId}/content?${q({ path })}`;
+
+const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
+
+/** URLs for showing a file as a page: the path is part of the URL so the page's relative links resolve. */
+export const pageUrl = (worktreeId: number, path: string) => `/api/worktrees/${worktreeId}/page/${encodePath(path)}`;
+export const viewPageUrl = (projectId: number, source: string, path: string) =>
+  `/api/projects/${projectId}/views/page/${encodeURIComponent(source)}/${encodePath(path)}`;
 
 export const api = {
   projects: () => request<Project[]>("GET", "/api/projects"),

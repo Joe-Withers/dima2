@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { api, FileStatus } from "../api";
+import { canPreview } from "../preview";
 import CommentRail from "./CommentRail";
 import PanelHeader from "./PanelHeader";
-import { useComments } from "./useComments";
+import { isLineAnchor, useComments } from "./useComments";
 
 type Line = { kind: "hunk" | "add" | "del" | "ctx"; old?: number; new?: number; text: string };
 
@@ -47,20 +48,23 @@ const collapse = (text: string) => text.replace(/\s+/g, " ").trim();
 type Props = {
   worktreeId: number;
   path: string;
-  /** Unset for a file the branch hasn't changed: it is shown whole, numbered like the new side of a diff. */
+  /** Unset for a file the branch hasn't changed. */
   status?: FileStatus;
+  /** Show the file's current text, numbered like the new side of a diff, instead of its changes. */
+  whole: boolean;
   /** Active terminal tab: its id and display name. */
   target: { id: number; name: string } | null;
   onOpenFile: (path: string) => void;
+  /** Switches between preview, raw and diff, for files that have more than one. */
+  toggle?: ReactNode;
 };
 
 type Draft = { key: string; quote: string; top: number };
 
-export default function DiffView({ worktreeId, path, status, target, onOpenFile }: Props) {
-  const unchanged = status === undefined;
+export default function DiffView({ worktreeId, path, status, whole, target, onOpenFile, toggle }: Props) {
   const { data } = useQuery({
-    queryKey: ["diff", worktreeId, path, unchanged],
-    queryFn: async () => (unchanged ? { diff: "", text: await api.content(worktreeId, path) } : { ...(await api.diff(worktreeId, path)), text: null }),
+    queryKey: ["diff", worktreeId, path, whole],
+    queryFn: async () => (whole ? { diff: "", text: await api.content(worktreeId, path) } : { ...(await api.diff(worktreeId, path)), text: null }),
     refetchInterval: 3000,
   });
   const c = useComments(worktreeId, path, target);
@@ -79,11 +83,14 @@ export default function DiffView({ worktreeId, path, status, target, onOpenFile 
     const unanchored = new Set<number>();
     c.fileComments.forEach((comment, i) => {
       const line = byKey.get(comment.block_id);
+      // A comment made in one of the file's other modes may have no line here without being lost.
+      const elsewhere = !isLineAnchor(comment.block_id) ? canPreview(path) && status !== "D" : whole ? status === "M" && comment.block_id.startsWith("old:") : canPreview(path) && status === "M";
+      if (!line && elsewhere) return;
       if (!line || !collapse(line.text).includes(collapse(comment.quote.split("\n")[0]))) return void unanchored.add(comment.id);
       marks.set(comment.block_id, [...(marks.get(comment.block_id) ?? []), { id: comment.id, n: i + 1, sent: !!comment.sent_at }]);
     });
     return { marks, unanchored };
-  }, [lines, c.fileComments]);
+  }, [lines, c.fileComments, path, status, whole]);
 
   useEffect(() => setDraft(null), [path]);
 
@@ -124,16 +131,17 @@ export default function DiffView({ worktreeId, path, status, target, onOpenFile 
   return (
     <div className="center">
       <PanelHeader path={path} status={status}>
-        {!unchanged && (
+        {!whole && (
           <>
             <span className="mono st-A small">+{added}</span>
             <span className="mono st-D small">−{removed}</span>
           </>
         )}
+        {toggle}
       </PanelHeader>
       <div className="review">
-        <div className={`diff mono${unchanged ? " whole" : ""}`}>
-          {data && lines.length === 0 && <p className="empty">{binary ? "Binary file." : unchanged ? "Empty file." : "No textual changes."}</p>}
+        <div className={`diff mono${whole ? " whole" : ""}`}>
+          {data && lines.length === 0 && <p className="empty">{binary ? "Binary file." : whole ? "Empty file." : "No textual changes."}</p>}
           <div className="diff-inner" ref={inner}>
             {lines.map((l, i) => {
               const key = lineKey(l);

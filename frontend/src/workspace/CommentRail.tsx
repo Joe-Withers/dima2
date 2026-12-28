@@ -8,6 +8,8 @@ type Props = {
   comments: Comment[];
   /** The open file. */
   path: string;
+  /** Replaces the hint on how to comment, for views where text can't be selected. */
+  emptyHint?: string;
   scope: Scope;
   onScope: (scope: Scope) => void;
   /** Sent comments are hidden from the list unless this is on. */
@@ -73,7 +75,7 @@ function Card({ c, n, unanchored, onEdit, onDelete }: CardProps) {
   );
 }
 
-export default function CommentRail({ comments, path, scope, onScope, showSent, onShowSent, unanchored, target, onEdit, onDelete, onSend, onOpenFile }: Props) {
+export default function CommentRail({ comments, path, emptyHint, scope, onScope, showSent, onShowSent, unanchored, target, onEdit, onDelete, onSend, onOpenFile }: Props) {
   const [extra, setExtra] = useState("");
   const unsent = comments.filter((c) => !c.sent_at).length;
   const canSend = target !== null && (unsent > 0 || extra.trim() !== "");
@@ -105,7 +107,7 @@ export default function CommentRail({ comments, path, scope, onScope, showSent, 
         </label>
         {listed.length === 0 && (
           <p className="faint small">
-            {comments.length > 0 ? "All comments have been sent." : scope === "all" ? "No comments on this branch yet." : "Select text to add a comment."}
+            {comments.length > 0 ? "All comments have been sent." : scope === "all" ? "No comments on this branch yet." : emptyHint ?? "Select text to add a comment."}
           </p>
         )}
         {scope === "file" ? (
