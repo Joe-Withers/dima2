@@ -41,7 +41,7 @@ edit it, resume, then **Finish** (`Ctrl+Enter`): Haiku tidies the ramble, and th
 last used, if it's still open, or else the session that's open when you finish. Nothing is submitted for you. **Show original** has the raw transcript.
 
 Speech is transcribed on your machine by [Parakeet v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), downloaded
-on first use (about 670 MB) and using about 1.2 GB of memory until 10 minutes after you last dictated. The cleanup
+on first use (about 670 MB) and using about 1.2 GB of memory while you dictate. The cleanup
 sends the transcript to Claude through your `claude` login; without it you get the transcript as is. Browsers only
 allow the microphone on `localhost` or https.
 

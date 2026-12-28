@@ -58,7 +58,9 @@ export function useDictation(session: { id: number; name: string } | null, onTyp
   const setPhase = (p: Phase) => ((now.current.phase = p), setPhaseState(p));
   const setText = (t: string) => ((now.current.text = t), setTextState(t));
 
-  const releaseMic = () => {
+  /** Recording is over, finished or cancelled: let go of the microphone and the speech model. */
+  const release = () => {
+    if (stream.current) api.unloadDictation().catch(() => {});
     if (recorder.current?.state === "recording") recorder.current.stop();
     recorder.current = null;
     stream.current?.getTracks().forEach((t) => t.stop());
@@ -68,7 +70,7 @@ export function useDictation(session: { id: number; name: string } | null, onTyp
   /** Close the panel. Bumping `run` makes any request still in flight for this dictation drop its result. */
   const close = () => {
     now.current.run++;
-    releaseMic();
+    release();
     setPhase("off");
     setText("");
     setProblem(null);
@@ -77,7 +79,7 @@ export function useDictation(session: { id: number; name: string } | null, onTyp
     setBox(null);
   };
 
-  useEffect(() => () => (now.current.run++, releaseMic()), []);
+  useEffect(() => () => (now.current.run++, release()), []);
 
   useEffect(() => {
     if (phase !== "recording") return;
@@ -165,7 +167,7 @@ export function useDictation(session: { id: number; name: string } | null, onTyp
     if (now.current.phase === "recording" && !(await pause())) return setTarget(null);
     const raw = now.current.text.trim();
     if (now.current.phase !== "paused" || !raw) return setTarget(null);
-    releaseMic();
+    release();
     const run = now.current.run;
     setProblem(null);
     setPhase("cleaning");

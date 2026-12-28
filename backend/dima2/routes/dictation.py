@@ -16,6 +16,12 @@ def warm(background: BackgroundTasks):
     return {"downloaded": dictation.is_downloaded()}
 
 
+@router.post("/dictation/unload", status_code=204)
+def unload():
+    """Called when a dictation is finished or cancelled; pausing keeps the model for the next clip."""
+    dictation.unload()
+
+
 @router.post("/dictation/transcribe")
 async def transcribe(request: Request):
     """The body is raw 16 kHz mono 16-bit PCM."""

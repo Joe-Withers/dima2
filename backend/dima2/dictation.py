@@ -15,7 +15,7 @@ REPO = "istupakov/parakeet-tdt-0.6b-v3-onnx"
 REVISION = "14bad591109f9512ad41f964d38c55b3c5d4a67e"  # pinned, so a model that's already downloaded needs no network
 MAX_CHUNK = 30  # seconds; memory use grows with the length of audio transcribed at once
 PADDING = 0.25  # seconds of silence around each chunk; without it the model returns nothing for far more clips
-UNLOAD_AFTER = 600  # seconds without dictation; the loaded model holds about 1.2 GB
+UNLOAD_AFTER = 600  # seconds; for a dictation left paused or a closed tab, as finishing one unloads at once
 CLEAN_TIMEOUT = 45
 
 SYSTEM_PROMPT = """\
@@ -66,8 +66,11 @@ def _schedule_unload() -> None:
 
 
 def unload() -> None:
+    """Free the model's memory, about 1.2 GB. Loading it again takes a few seconds."""
     global _model
     with _lock:
+        if _unload_timer:
+            _unload_timer.cancel()
         _model = None
         gc.collect()
         try:
