@@ -34,6 +34,17 @@ is forwarded.
 State lives in `~/.dima2/dima2.db` (override with `DIMA2_DB`). Sessions are tmux sessions named `dima2-<id>`,
 so they survive restarts of the backend and the browser.
 
+## Dictation
+
+The microphone button in the session tab bar (or `Ctrl+Shift+Space`) records what you say. Pause to read it back and
+edit it, resume, then **Finish** (`Ctrl+Enter`): Haiku tidies the ramble, and the text goes into the comment box you
+last used, if it's still open, or else the session that's open when you finish. Nothing is submitted for you. **Show original** has the raw transcript.
+
+Speech is transcribed on your machine by [Parakeet v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), downloaded
+on first use (about 670 MB) and using about 1.2 GB of memory until 10 minutes after you last dictated. The cleanup
+sends the transcript to Claude through your `claude` login; without it you get the transcript as is. Browsers only
+allow the microphone on `localhost` or https.
+
 ## Develop
 
 Needs Node 18+ as well.
@@ -67,7 +78,8 @@ cd frontend && npm run build   # type-checks
 ## Layout
 
 - `backend/dima2/git.py`, `tmux.py` — thin wrappers over the `git` and `tmux` CLIs
-- `backend/dima2/routes/` — projects, worktrees (diff, content), sessions (PTY websocket), comments (+ send), views
+- `backend/dima2/routes/` — projects, worktrees (diff, content), sessions (PTY websocket), comments (+ send), views, dictation
+- `backend/dima2/dictation.py` — speech to text and the cleanup prompt
 - `frontend/src/workspace/` — the worktree workspace (file tree, diff, markdown review, terminal)
 - `frontend/src/markdown/` — shared markdown renderer (sanitized HTML, mermaid, stable block ids)
 

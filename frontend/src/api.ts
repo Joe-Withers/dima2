@@ -81,10 +81,11 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const binary = body instanceof Int16Array;
   const res = await fetch(url, {
     method,
-    headers: body ? { "Content-Type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    headers: body ? { "Content-Type": binary ? "application/octet-stream" : "application/json" } : undefined,
+    body: binary ? (body as Int16Array<ArrayBuffer>) : body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) throw new ApiError((await res.json().catch(() => null))?.detail ?? res.statusText, res.status);
   return res.status === 204 || res.headers.get("content-length") === "0" ? (undefined as T) : res.json();
@@ -123,6 +124,13 @@ export const api = {
   addSession: (worktreeId: number) => request<{ id: number }>("POST", `/api/worktrees/${worktreeId}/sessions`),
   markSeen: (worktreeId: number) => request<void>("POST", `/api/worktrees/${worktreeId}/seen`),
   closeSession: (id: number) => request<void>("DELETE", `/api/sessions/${id}`),
+
+  typeIntoSession: (id: number, text: string, force: boolean) => request<void>("POST", `/api/sessions/${id}/type`, { text, force }),
+
+  /** Loads the speech model ahead of the first clip; says whether it was already on disk. */
+  warmDictation: () => request<{ downloaded: boolean }>("POST", "/api/dictation/warm"),
+  transcribe: (pcm: Int16Array<ArrayBuffer>) => request<{ text: string }>("POST", "/api/dictation/transcribe", pcm),
+  cleanTranscript: (text: string) => request<{ text: string; cleaned: boolean }>("POST", "/api/dictation/clean", { text }),
 
   comments: (worktreeId: number) => request<Comment[]>("GET", `/api/worktrees/${worktreeId}/comments`),
   addComment: (worktreeId: number, c: { path: string; block_id: string; quote: string; body: string }) =>

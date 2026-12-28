@@ -3,9 +3,11 @@ import os
 import subprocess
 import time
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from dima2 import dictation
 from dima2.hooks import COMMAND, EVENTS
 from dima2.main import app
 
@@ -442,3 +444,79 @@ def test_grouping(client, repo):
     client.delete(f"/api/worktrees/{b}/group")
     assert client.post(f"/api/worktrees/{c}/archive").status_code == 204
     assert all(v is None for v in groups().values())  # d was left on its own
+
+
+def test_dictation_transcribe(client, monkeypatch):
+    clips = []
+
+    class Model:
+        def recognize(self, samples, sample_rate):
+            pad = int(dictation.PADDING * sample_rate)
+            assert not samples[:pad].any() and not samples[-pad:].any()
+            clips.append(samples[pad:-pad])
+            return f" part{len(clips)} "
+
+    monkeypatch.setattr(dictation, "_load", Model)
+    rate = dictation.SAMPLE_RATE
+    audio = np.full(70 * rate, 8000, dtype="<i2")
+    audio[25 * rate : 26 * rate] = 0  # a pause, where the first cut should fall
+    assert client.post("/api/dictation/transcribe", content=audio.tobytes()).json() == {"text": "part1 part2 part3"}
+    assert 25 * rate <= len(clips[0]) <= 26 * rate
+    assert sum(map(len, clips)) == len(audio) and max(map(len, clips)) <= dictation.MAX_CHUNK * rate
+
+    assert client.post("/api/dictation/transcribe", content=b"").json() == {"text": ""}
+    assert client.post("/api/dictation/transcribe", content=b"abc").status_code == 400
+
+    def offline():
+        raise OSError("no network")
+
+    monkeypatch.setattr(dictation, "_load", offline)
+    assert client.post("/api/dictation/transcribe", content=audio.tobytes()).status_code == 503
+
+
+def test_dictation_clean_falls_back_to_the_transcript(client, tmp_path, monkeypatch):
+    fake = tmp_path / "bin" / "claude"
+    fake.parent.mkdir()
+    monkeypatch.setenv("PATH", f"{fake.parent}:{os.environ['PATH']}")
+
+    def clean(script):
+        fake.write_text(f"#!/bin/sh\n{script}\n")
+        fake.chmod(0o755)
+        return client.post("/api/dictation/clean", json={"text": "um hello"}).json()
+
+    assert clean("cat >/dev/null; echo 'Sure: <cleaned>Hello.</cleaned>'") == {"text": "Hello.", "cleaned": True}
+    assert clean("grep -q 'um hello' && echo got it") == {"text": "got it", "cleaned": True}
+    assert clean("echo not logged in; exit 1") == {"text": "um hello", "cleaned": False}
+    assert clean("exit 0") == {"text": "um hello", "cleaned": False}
+
+
+def test_type_into_session(client, worktree):
+    id, wt = worktree
+    session = client.post(f"/api/worktrees/{id}/sessions").json()["id"]
+    target = f"dima2-{session}"
+
+    def tmux(*args):
+        return subprocess.run(["tmux", *args], capture_output=True, text=True, check=True).stdout
+
+    def screen_shows(text):
+        for _ in range(50):
+            if text in tmux("capture-pane", "-p", "-J", "-t", target):
+                return True
+            time.sleep(0.1)
+
+    # In a shell, line breaks must not run anything; nor may a scrolled-back pane swallow the text.
+    tmux("copy-mode", "-t", target)
+    text = "touch one;\ntouch two;"
+    assert client.post(f"/api/sessions/{session}/type", json={"text": text}).status_code == 204
+    assert screen_shows("touch one; touch two;")
+    assert not (wt / "one").exists()
+
+    # Held back while the agent waits for an answer, unless forced.
+    client.post(f"/api/sessions/{session}/hook", json={"hook_event_name": "PermissionRequest"})
+    assert client.post(f"/api/sessions/{session}/type", json={"text": "1"}).status_code == 409
+    assert client.post(f"/api/sessions/{session}/type", json={"text": " forced", "force": True}).status_code == 204
+    assert screen_shows("touch two; forced")
+
+    tmux("kill-session", "-t", target)
+    assert client.post(f"/api/sessions/{session}/type", json={"text": "x", "force": True}).status_code == 410
+    assert client.post("/api/sessions/999/type", json={"text": "x"}).status_code == 404

@@ -1,4 +1,5 @@
 """Sessions are tmux sessions: they survive browser reloads and backend restarts."""
+import re
 import subprocess
 import time
 
@@ -65,3 +66,27 @@ def send_text(session_id: int, text: str) -> None:
     tmux("paste-buffer", "-b", "dima2", "-t", name(session_id), "-p", "-d")
     time.sleep(0.2)  # let the agent finish handling the paste before Enter
     tmux("send-keys", "-t", name(session_id), "Enter")
+
+
+def type_text(session_id: int, text: str, multiline: bool) -> None:
+    """Type text into the session's prompt without submitting it.
+
+    Claude Code folds a pasted text of a few lines into "[Pasted text]", so it's typed in small pieces instead, with
+    Ctrl+J for line breaks. In a shell Ctrl+J would run the line, so unless `multiline` the text is made a single line.
+    """
+    target = name(session_id)
+    if tmux("display-message", "-p", "-t", target, "#{pane_in_mode}").strip() != "0":
+        tmux("send-keys", "-t", target, "-X", "cancel")  # scrolled back: keys would go to tmux's copy mode
+    if not multiline:
+        text = re.sub(r"\s*[\r\n]+\s*", " ", text)
+    # Control characters would act as keys.
+    lines = ["".join(c for c in line if c.isprintable()) for line in text.replace("\t", " ").splitlines()]
+    for i, line in enumerate(lines):
+        if i:
+            tmux("send-keys", "-t", target, "C-j")
+        for start in range(0, len(line), 100):
+            piece = line[start : start + 100]
+            if piece.endswith(";"):
+                piece = piece[:-1] + "\\;"  # tmux takes a trailing ; as the end of its command
+            tmux("send-keys", "-t", target, "-l", "--", piece)
+            time.sleep(0.02)
