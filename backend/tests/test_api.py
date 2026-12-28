@@ -474,6 +474,12 @@ def test_dictation_transcribe(client, monkeypatch):
     assert client.post("/api/dictation/transcribe", content=audio.tobytes()).status_code == 503
 
 
+def test_dictation_unload(client, monkeypatch):
+    monkeypatch.setattr(dictation, "_model", object())
+    assert client.post("/api/dictation/unload").status_code == 204
+    assert dictation._model is None
+
+
 def test_dictation_clean_falls_back_to_the_transcript(client, tmp_path, monkeypatch):
     fake = tmp_path / "bin" / "claude"
     fake.parent.mkdir()

@@ -129,6 +129,7 @@ export const api = {
 
   /** Loads the speech model ahead of the first clip; says whether it was already on disk. */
   warmDictation: () => request<{ downloaded: boolean }>("POST", "/api/dictation/warm"),
+  unloadDictation: () => request<void>("POST", "/api/dictation/unload"),
   transcribe: (pcm: Int16Array<ArrayBuffer>) => request<{ text: string }>("POST", "/api/dictation/transcribe", pcm),
   cleanTranscript: (text: string) => request<{ text: string; cleaned: boolean }>("POST", "/api/dictation/clean", { text }),
 
