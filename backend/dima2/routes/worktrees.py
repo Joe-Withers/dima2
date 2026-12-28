@@ -38,14 +38,33 @@ def active(w: sqlite3.Row) -> sqlite3.Row:
 
 
 def session_status(sessions: list[dict]) -> str:
-    """running / needs_input / idle / exited. Hooks only supply needs_input and done; "running" comes from
+    """running / needs_input / idle. Hooks only supply needs_input and done; "running" comes from
     pane output so a missed Stop hook can't leave a worktree stuck on it."""
-    alive = [s for s in sessions if s["alive"]]
-    if any(s["agent_state"] == "needs_input" for s in alive):
+    if any(s["agent_state"] == "needs_input" for s in sessions):
         return "needs_input"
-    if any(s["running"] for s in alive):
+    if any(s["running"] for s in sessions):
         return "running"
-    return "exited" if sessions and not alive else "idle"
+    return "idle"
+
+
+def live_sessions() -> list[dict]:
+    """Every session with its tmux state, oldest first. Ones that have exited are closed: their records are dropped."""
+
+    def read(conn):
+        rows = conn.execute("SELECT id, worktree_id, agent_state FROM sessions ORDER BY id").fetchall()
+        live = tmux.states()  # after the rows: a session's tmux side exists before its row is visible
+        return [{**r, **live[r["id"]]} for r in map(dict, rows) if r["id"] in live], [r["id"] for r in rows if r["id"] not in live]
+
+    with db.connect() as conn:
+        sessions, exited = read(conn)
+        if exited:
+            # Look again holding the write lock: ids get reused, so one of these could be a new session by now.
+            conn.execute("BEGIN IMMEDIATE")
+            sessions, exited = read(conn)
+            for id in exited:
+                tmux.kill(id)
+                conn.execute("DELETE FROM sessions WHERE id = ?", (id,))
+        return sessions
 
 
 def mark_archived(conn: sqlite3.Connection, id: int) -> None:
@@ -98,15 +117,10 @@ def list_worktrees():
             "SELECT w.*, p.name AS project FROM worktrees w JOIN projects p ON p.id = w.project_id "
             "ORDER BY w.branch = '' DESC, w.created_at DESC"  # main checkouts first
         ).fetchall()
-        session_rows = conn.execute("SELECT id, worktree_id, agent_state FROM sessions").fetchall()
-    live = tmux.states()
+    live = live_sessions()
     out = []
     for r in rows:
-        sessions = [
-            {"alive": False, "running": False, "activity": 0, **live.get(s["id"], {}), "agent_state": s["agent_state"]}
-            for s in session_rows
-            if s["worktree_id"] == r["id"]
-        ]
+        sessions = [s for s in live if s["worktree_id"] == r["id"]]
         item = describe(r)
         item.update(files=0, md_files=0, ahead=0, behind=0, last_activity=r["created_at"], sessions=0, status="idle", done=False)
         if r["archived_at"] is None:
@@ -121,7 +135,7 @@ def list_worktrees():
                 pass  # e.g. a main checkout with no commits yet: show the row without stats rather than fail the list
             item["sessions"] = len(sessions)
             item["status"] = session_status(sessions)
-            item["done"] = item["status"] != "needs_input" and any(s["alive"] and s["agent_state"] == "done" for s in sessions)
+            item["done"] = item["status"] != "needs_input" and any(s["agent_state"] == "done" for s in sessions)
         out.append(item)
     return out + unmanaged(rows)
 

@@ -20,13 +20,13 @@ def tmux(*args: str, input: str | None = None) -> str:
 def create(session_id: int, cwd: str, env: dict[str, str]) -> None:
     env_args = [arg for key, value in env.items() for arg in ("-e", f"{key}={value}")]
     tmux("new-session", "-d", "-s", name(session_id), "-c", cwd, "-x", "200", "-y", "50", *env_args)
-    tmux("set-option", "-t", name(session_id), "remain-on-exit", "on")
     configure(session_id)
 
 
 def configure(session_id: int) -> None:
     """Per-session options; also reapplied on attach so sessions made before an option existed pick it up."""
     target = name(session_id)
+    tmux("set-option", "-t", target, "remain-on-exit", "off")  # the session ends with its shell, and its tab closes
     tmux("set-option", "-t", target, "status", "off")  # the app has its own tab bar
     # tmux draws on the alternate screen, so the browser has no scrollback of its own: let the wheel scroll tmux's history.
     tmux("set-option", "-t", target, "mouse", "on")
@@ -41,20 +41,21 @@ def kill(session_id: int) -> None:
 
 
 def states() -> dict[int, dict]:
-    """session id -> {command, alive, running} for every live dima2 tmux session."""
+    """session id -> {command, running, activity} for every live dima2 tmux session."""
     try:
         out = tmux("list-panes", "-a", "-F", "#{session_name}\t#{pane_current_command}\t#{pane_dead}\t#{window_activity}")
-    except RuntimeError:  # no tmux server running
-        return {}
+    except RuntimeError as e:
+        # Only a missing server means there are no sessions: those not listed here get closed for good.
+        if "no server running" in str(e) or "error connecting to" in str(e):
+            return {}
+        raise
     found = {}
     for line in out.splitlines():
         session, command, dead, activity = line.split("\t")
-        if session.startswith("dima2-"):
-            alive = dead == "0"
+        if session.startswith("dima2-") and dead == "0":
             found[int(session[6:])] = {
                 "command": command,
-                "alive": alive,
-                "running": alive and time.time() - int(activity) < ACTIVE_WITHIN,
+                "running": time.time() - int(activity) < ACTIVE_WITHIN,
                 "activity": int(activity),
             }
     return found

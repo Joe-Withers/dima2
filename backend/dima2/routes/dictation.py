@@ -58,7 +58,7 @@ def type_into_session(id: int, body: TypeIn):
     if session["agent_state"] == "needs_input" and not body.force:
         raise HTTPException(409, "the agent is waiting for an answer")  # typing now could pick one
     state = tmux.states().get(id)
-    if not state or not state["alive"]:
+    if not state:
         raise HTTPException(410, "the session has ended")
     try:
         tmux.type_text(id, body.text, multiline=state["command"] == "claude")

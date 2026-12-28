@@ -66,7 +66,7 @@ via `.git/info/exclude`) when a session is started. They POST the agent's events
 `DIMA2_SESSION_ID` / `DIMA2_URL`, which are set only inside dima2 sessions. This drives the **needs input**
 pill (a permission prompt or question is waiting), the **done** badge (the agent finished a turn and you
 haven't opened the worktree since), and the attention count in the browser tab title. Other agents still get
-running / idle / exited from terminal activity.
+running / idle from terminal activity.
 
 ## Test
 
