@@ -15,8 +15,10 @@ const clipboard: IClipboardProvider = {
 const MIN_HEIGHT = 80; // don't resize the pty while the region is collapsed to its tab bar
 const SESSION_GONE = 4404; // close code from the backend when the tmux session no longer exists
 
-export default function Terminal({ sessionId }: { sessionId: number }) {
+export default function Terminal({ sessionId, onExit }: { sessionId: number; onExit: () => void }) {
   const container = useRef<HTMLDivElement>(null);
+  const exited = useRef(onExit);
+  exited.current = onExit;
 
   useEffect(() => {
     const el = container.current!;
@@ -91,7 +93,7 @@ export default function Terminal({ sessionId }: { sessionId: number }) {
       ws.onmessage = (e) => term.write(new Uint8Array(e.data));
       ws.onclose = (e) => {
         if (disposed) return;
-        if (e.code === SESSION_GONE) return term.write("\r\n\x1b[90m[session ended]\x1b[0m\r\n");
+        if (e.code === SESSION_GONE) return exited.current();
         if (attached) term.write("\r\n\x1b[90m[disconnected, reconnecting…]\x1b[0m\r\n");
         attached = false;
         retry = window.setTimeout(connect, delay);

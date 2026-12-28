@@ -1,6 +1,6 @@
 export type Project = { id: number; name: string; root_path: string; host: string };
 
-export type Status = "running" | "needs_input" | "idle" | "exited";
+export type Status = "running" | "needs_input" | "idle";
 
 export type Worktree = {
   id: number;
@@ -49,7 +49,6 @@ export type WorktreeDetail = {
 export type Session = {
   id: number;
   command: string;
-  alive: boolean;
   running: boolean;
   agent_state: "running" | "needs_input" | "done" | null;
 };

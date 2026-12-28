@@ -11,19 +11,17 @@ from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisco
 from pydantic import BaseModel
 
 from .. import db, hooks, tmux
-from .worktrees import active, load
+from .worktrees import active, live_sessions, load
 
 router = APIRouter()
 
 
 @router.get("/worktrees/{id}/sessions")
 def list_sessions(id: int):
-    with db.connect() as conn:
-        rows = conn.execute("SELECT * FROM sessions WHERE worktree_id = ? ORDER BY id", (id,)).fetchall()
-    live = tmux.states()
     return [
-        {"id": r["id"], "command": "", "alive": False, "running": False, "agent_state": r["agent_state"], **live.get(r["id"], {})}
-        for r in rows
+        {"id": s["id"], "command": s["command"], "running": s["running"], "agent_state": s["agent_state"]}
+        for s in live_sessions()
+        if s["worktree_id"] == id
     ]
 
 

@@ -188,7 +188,7 @@ export default function Workspace() {
             onDictate={dictation.toggle}
             onShowOriginal={dictation.phase === "off" && dictation.original ? dictation.showOriginal : undefined}
           />
-          {active ? <Terminal key={active.id} sessionId={active.id} /> : <p className="empty hint">No sessions yet. Press + to start a shell.</p>}
+          {active ? <Terminal key={active.id} sessionId={active.id} onExit={refreshSessions} /> : <p className="empty hint">No sessions yet. Press + to start a shell.</p>}
         </section>
       </div>
       {dictation.phase !== "off" && <DictationPanel d={dictation} />}

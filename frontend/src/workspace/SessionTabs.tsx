@@ -15,7 +15,7 @@ type Props = {
 };
 
 const dot = (s: Session) =>
-  !s.alive ? "var(--danger)" : s.agent_state === "needs_input" ? "var(--accent-hover)" : s.running ? "#8dbbee" : "#5a5f66";
+  s.agent_state === "needs_input" ? "var(--accent-hover)" : s.running ? "#8dbbee" : "#5a5f66";
 
 export default function SessionTabs({ sessions, active, onSelect, onAdd, onClose, onStep, dictating, onDictate, onShowOriginal }: Props) {
   return (

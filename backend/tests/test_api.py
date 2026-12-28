@@ -269,7 +269,7 @@ def test_session_terminal_and_send(client, worktree):
     id, wt = worktree
     session = client.post(f"/api/worktrees/{id}/sessions").json()["id"]
     [listed] = client.get(f"/api/worktrees/{id}/sessions").json()
-    assert listed["alive"]
+    assert listed["id"] == session
     assert worktrees(client)[0]["sessions"] == 1
 
     with client.websocket_connect(f"/api/sessions/{session}/ws") as ws:
@@ -288,6 +288,34 @@ def test_session_terminal_and_send(client, worktree):
 
     assert client.delete(f"/api/sessions/{session}").status_code == 204
     assert client.get(f"/api/worktrees/{id}/sessions").json() == []
+
+
+def test_exited_session_is_closed(client, worktree):
+    id, _ = worktree
+    first, second = (client.post(f"/api/worktrees/{id}/sessions").json()["id"] for _ in range(2))
+    subprocess.run(["tmux", "send-keys", "-t", f"dima2-{first}", "exit", "Enter"], check=True)
+
+    def listed():
+        return [s["id"] for s in client.get(f"/api/worktrees/{id}/sessions").json()]
+
+    for _ in range(50):
+        if listed() == [second]:
+            break
+        time.sleep(0.1)
+    assert listed() == [second]
+    assert worktrees(client)[0]["sessions"] == 1
+
+    # Any other tmux failure must not be taken for every session having exited.
+    with pytest.MonkeyPatch.context() as m:
+        def broken(*args, **kwargs):
+            raise RuntimeError("server exited unexpectedly")
+        m.setattr("dima2.tmux.tmux", broken)
+        with pytest.raises(RuntimeError):
+            listed()
+    assert listed() == [second]
+
+    subprocess.run(["tmux", "kill-server"], check=True)  # e.g. a reboot
+    assert listed() == []
 
 
 def test_terminal_resize_reaches_tmux(client, worktree):
