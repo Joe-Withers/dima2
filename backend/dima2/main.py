@@ -6,6 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
 from . import db
+from .origin import SameOriginOnly
 from .routes import comments, dictation, fs, projects, sessions, views, worktrees
 
 
@@ -16,6 +17,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.add_middleware(SameOriginOnly)
 for module in (projects, worktrees, sessions, comments, views, fs, dictation):
     app.include_router(module.router, prefix="/api")
 

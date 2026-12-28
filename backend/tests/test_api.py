@@ -6,6 +6,7 @@ import time
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from dima2 import dictation
 from dima2.hooks import COMMAND, EVENTS
@@ -288,6 +289,20 @@ def test_session_terminal_and_send(client, worktree):
 
     assert client.delete(f"/api/sessions/{session}").status_code == 204
     assert client.get(f"/api/worktrees/{id}/sessions").json() == []
+
+
+def test_other_sites_cannot_use_the_api(client, worktree):
+    id, wt = worktree
+    session = client.post(f"/api/worktrees/{id}/sessions", headers={"Origin": "http://testserver"}).json()["id"]
+    with client.websocket_connect(f"/api/sessions/{session}/ws", headers={"Origin": "http://testserver"}) as ws:
+        ws.receive_bytes()  # the app's own page attaches
+    for origin in ("http://evil.example", "http://testserver:81", "null"):
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect(f"/api/sessions/{session}/ws", headers={"Origin": origin}):
+                pass
+        assert client.post(f"/api/worktrees/{id}/archive", params={"force": True}, headers={"Origin": origin}).status_code == 403
+    assert wt.exists()
+    client.delete(f"/api/sessions/{session}")
 
 
 def test_exited_session_is_closed(client, worktree):
