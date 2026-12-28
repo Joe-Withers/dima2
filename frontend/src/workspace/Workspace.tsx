@@ -4,12 +4,14 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { api } from "../api";
 import { projectColor } from "../projectColor";
 import { useArchive } from "../useArchive";
+import DictationPanel from "./DictationPanel";
 import DiffView from "./DiffView";
 import FileTree from "./FileTree";
 import { Back, Eye, Sync } from "./icons";
 import ReviewPane from "./ReviewPane";
 import SessionTabs from "./SessionTabs";
 import Terminal from "./Terminal";
+import { useDictation } from "./useDictation";
 import { useLayout } from "./useLayout";
 
 export default function Workspace() {
@@ -75,15 +77,22 @@ export default function Workspace() {
     if (hasDone) api.markSeen(id).then(() => qc.invalidateQueries({ queryKey: ["worktrees"] }));
   }, [hasDone, id]);
 
+  const list = sessions.data ?? [];
+  const active = list.find((s) => s.id === chosenSession) ?? list[list.length - 1] ?? null;
+  const target = active && { id: active.id, name: `session ${list.indexOf(active) + 1}` };
+  const dictation = useDictation(target, (sessionId) => {
+    // Show the session the text went into; a terminal that's already open needs focusing by hand.
+    setChosenSession(sessionId);
+    if (layout.mode === "top") layout.restore();
+    document.querySelector<HTMLElement>(".xterm-helper-textarea")?.focus();
+  });
+
   const w = worktree.data;
   if (!w) return <p className="empty">{worktree.error ? worktree.error.message : "Loading…"}</p>;
 
-  const list = sessions.data ?? [];
-  const active = list.find((s) => s.id === chosenSession) ?? list[list.length - 1] ?? null;
   // Any file can be open, changed or not; an unchanged one has no status.
   const file = selected ? { path: selected, status: w.files.find((f) => f.path === selected)?.status } : null;
   const mdCount = w.files.filter((f) => f.path.endsWith(".md")).length;
-  const target = active && { id: active.id, name: `session ${list.indexOf(active) + 1}` };
 
   function startDrag(e: React.PointerEvent) {
     const box = region.current!.getBoundingClientRect();
@@ -175,10 +184,14 @@ export default function Workspace() {
             onAdd={addSession.mutate}
             onClose={closeSession.mutate}
             onStep={layout.step}
+            dictating={dictation.phase !== "off"}
+            onDictate={dictation.toggle}
+            onShowOriginal={dictation.phase === "off" && dictation.original ? dictation.showOriginal : undefined}
           />
           {active ? <Terminal key={active.id} sessionId={active.id} /> : <p className="empty hint">No sessions yet. Press + to start a shell.</p>}
         </section>
       </div>
+      {dictation.phase !== "off" && <DictationPanel d={dictation} />}
     </div>
   );
 }

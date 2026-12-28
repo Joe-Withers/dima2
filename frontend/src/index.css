@@ -192,6 +192,18 @@ a { color: #8dbbee; }
 .layout-controls .kbd + .iconbtn { margin-left: 6px; }
 .xterm-host { flex: 1; min-height: 0; padding: 8px 12px; overflow: hidden; }
 
+/* Comment boxes grow with their text, so a dictated comment can be read back. */
+.popover .ta, .rail .ta { field-sizing: content; min-height: 56px; max-height: 240px; }
+.linkbtn { border: 0; padding: 0 8px; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.linkbtn:hover { color: var(--text); }
+.iconbtn.dictating { color: var(--on-accent); background: var(--accent); }
+.dictation { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--bg-panel); border-top: 1px solid var(--accent); }
+.dictation-head { display: flex; align-items: center; gap: 10px; min-height: 20px; }
+.dictation .rec { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
+.dictation .rec.on { background: #e5534b; animation: rec-pulse 1.2s ease-in-out infinite; }
+@keyframes rec-pulse { 50% { opacity: 0.35; } }
+.dictation .problem { color: var(--danger); }
+
 /* views */
 .views { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
 .views-nav { flex: 1 1 260px; max-width: 300px; padding: 4px 6px 10px; display: flex; flex-direction: column; }
